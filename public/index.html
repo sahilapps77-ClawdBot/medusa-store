@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Medusa Store</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: system-ui, -apple-system, sans-serif; line-height: 1.6; background: #f9fafb; }
+    header { background: #111; color: #fff; padding: 1rem 2rem; display: flex; justify-content: space-between; align-items: center; }
+    header h1 { font-size: 1.5rem; }
+    .container { max-width: 1200px; margin: 0 auto; padding: 2rem; }
+    .products-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 2rem; }
+    .product-card { background: #fff; border-radius: 8px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+    .product-card h2 { padding: 1rem; font-size: 1.25rem; border-bottom: 1px solid #eee; }
+    .product-card p { padding: 0 1rem 1rem; color: #666; }
+    .product-card .price { padding: 0 1rem 1rem; font-weight: bold; font-size: 1.25rem; color: #111; }
+    .product-card button {
+      width: 100%; padding: 1rem; background: #111; color: #fff; border: none; cursor: pointer; transition: background 0.2s;
+    }
+    .product-card button:hover { background: #333; }
+    .cart-section { margin-top: 2rem; padding: 2rem; background: #fff; border-radius: 8px; }
+    .cart-section h2 { margin-bottom: 1rem; }
+    .cart-item { display: flex; justify-content: space-between; padding: 1rem 0; border-bottom: 1px solid #eee; }
+    .cart-total { margin-top: 1rem; font-weight: bold; font-size: 1.5rem; text-align: right; }
+    .btn-checkout { display: block; width: 100%; padding: 1rem; background: #10b981; color: #fff; border: none; cursor: pointer; font-size: 1.25rem; margin-top: 1rem; }
+    .btn-checkout:hover { background: #059669; }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Medusa Store</h1>
+  </header>
+  <main class="container">
+    <div id="products" class="products-grid"></div>
+    <div id="cart" class="cart-section hidden">
+      <h2>Your Cart</h2>
+      <div id="cart-items"></div>
+      <div class="cart-total">Total: $<span id="cart-total">0.00</span></div>
+      <button class="btn-checkout" onclick="checkout()">Checkout</button>
+    </div>
+  </main>
+  <script>
+    const API = 'http://localhost:9000/api';
+    let cartId = null;
+
+    // Get or create cart
+    async function initCart() {
+      try {
+        const res = await fetch(`${API}/cart`);
+        const data = await res.json();
+        cartId = data.cart.id;
+        loadCart();
+      } catch (err) {
+        console.error('Failed to init cart', err);
+      }
+    }
+
+    // Load products
+    async function loadProducts() {
+      try {
+        const res = await fetch(`${API}/products`);
+        const data = await res.json();
+        renderProducts(data.products);
+      } catch (err) {
+        console.error('Failed to load products', err);
+      }
+    }
+
+    // Render products
+    function renderProducts(products) {
+      const container = document.getElementById('products');
+      container.innerHTML = products.map(p => `
+        <div class="product-card">
+          <h2>${p.title}</h2>
+          <p>${p.description}</p>
+          <div class="price">$${p.price.toFixed(2)}</div>
+          <button onclick="addToCart('${p.id}')">Add to Cart</button>
+        </div>
+      `).join('');
+    }
+
+    // Add to cart
+    async function addToCart(productId) {
+      try {
+        const res = await fetch(`${API}/cart`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ productId })
+        });
+        const data = await res.json();
+        if (data.success) {
+          cartId = data.cartId;
+          loadCart();
+        }
+      } catch (err) {
+        console.error('Failed to add to cart', err);
+      }
+    }
+
+    // Load cart
+    async function loadCart() {
+      try {
+        const res = await fetch(`${API}/cart/${cartId}`);
+        const data = await res.json();
+        renderCart(data.cart);
+      } catch (err) {
+        console.error('Failed to load cart', err);
+      }
+    }
+
+    // Render cart
+    function renderCart(cart) {
+      const cartSection = document.getElementById('cart');
+      const itemsContainer = document.getElementById('cart-items');
+      const totalEl = document.getElementById('cart-total');
+      
+      if (cart.items.length === 0) {
+        cartSection.classList.add('hidden');
+        return;
+      }
+      
+      cartSection.classList.remove('hidden');
+      itemsContainer.innerHTML = cart.items.map(item => `
+        <div class="cart-item">
+          <div>
+            <strong>${item.title}</strong><br>
+            $${item.price.toFixed(2)} × ${item.quantity}
+          </div>
+          <div>$${(item.price * item.quantity).toFixed(2)}</div>
+        </div>
+      `).join('');
+      totalEl.textContent = cart.total.toFixed(2);
+    }
+
+    // Checkout
+    async function checkout() {
+      const name = prompt('Enter your name:');
+      const email = prompt('Enter your email:');
+      
+      if (!name || !email) return;
+      
+      try {
+        const res = await fetch(`${API}/checkout`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ cartId, customerName: name, customerEmail: email })
+        });
+        const data = await res.json();
+        
+        if (data.success) {
+          alert(`Order placed! Order ID: ${data.orderId}\nTotal: $${data.total.toFixed(2)}`);
+          document.getElementById('cart').classList.add('hidden');
+          document.getElementById('cart-items').innerHTML = '';
+          document.getElementById('cart-total').textContent = '0.00';
+        }
+      } catch (err) {
+        console.error('Checkout failed', err);
+        alert('Checkout failed. Please try again.');
+      }
+    }
+
+    // Init
+    document.addEventListener('DOMContentLoaded', () => {
+      initCart();
+      loadProducts();
+      // Health check
+      fetch(`${API}/health`).then(r => r.json()).then(d => {
+        console.log('Server status:', d.status);
+      }).catch(() => {
+        alert('Please start the server first with: npm start');
+      });
+    });
+  </script>
+</body>
+</html>
